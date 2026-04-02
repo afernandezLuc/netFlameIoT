@@ -265,13 +265,32 @@ class StoveWorker(QObject):
               where each value is a dict that may contain "mac".
         """
         devices = scan_network(SUBNET_CIDR)
+
+        # 1) Intento preferido: match por MAC
         for ip, info in devices.items():
-            print("Found device: IP=" + ip + " MAC=" + (devices[ip].get("mac") or "-"))
             mac = (info.get("mac") or "").upper()
+            print(f"Found device: IP={ip} MAC={mac or '-'}")
             if mac == REFERENCE_MAC.upper():
                 return ip
-        return ""
 
+        # 2) Fallback: probar conexión real si no hubo MAC útil
+        self.log.emit("MAC addresses not available. Trying direct stove detection by IP...")
+
+        for ip in devices.keys():
+            try:
+                client = NetFlame(
+                    base_url="http://" + ip,
+                    auth_mode="basic",
+                    username=USERNAME,
+                    password=PASSWORD,
+                )
+                _ = client.get_data()
+                self.log.emit(f"Stove detected by direct probe at {ip}")
+                return ip
+            except Exception:
+                continue
+
+        return ""
     def _process_commands(self):
         """
         Drain the command queue and apply commands to the stove.
